@@ -19,6 +19,21 @@ if [[ -f ".env" ]]; then
     set -a; source .env; set +a
 fi
 
+# If DEVELOPER_DIR is not set and xcode-select points to CommandLineTools (which may lack full SPM runtime dylibs),
+# fall back to an installed Xcode developer directory if available.
+if [[ -z "${DEVELOPER_DIR:-}" ]]; then
+    CURRENT_DEV_DIR="$(xcode-select -p 2>/dev/null || true)"
+    if [[ "$CURRENT_DEV_DIR" == "/Library/Developer/CommandLineTools"* || ! -d "$CURRENT_DEV_DIR" ]]; then
+        for candidate in /Applications/Xcode.app/Contents/Developer /Applications/Xcode-beta.app/Contents/Developer /Applications/Xcode*.app/Contents/Developer; do
+            if [[ -d "$candidate" ]]; then
+                export DEVELOPER_DIR="$candidate"
+                echo "==> Using Xcode developer directory: ${DEVELOPER_DIR}"
+                break
+            fi
+        done
+    fi
+fi
+
 APP_NAME="WhatSD"
 BUNDLE_ID="uk.whatsd.whatsd"
 VERSION="0.1.0"
@@ -117,6 +132,7 @@ printf "APPL????" > "${CONTENTS_DIR}/PkgInfo"
 # Strip macOS metadata sidecars before signing so they don't get sealed into
 # (or invalidate) the signature. See WhatCable's smoke-test.sh for the full war story.
 echo "==> Stripping macOS metadata sidecars (._* and .DS_Store)"
+xattr -cr "${APP_DIR}" 2>/dev/null || true
 find "${APP_DIR}" -name "._*" -delete 2>/dev/null || true
 find "${APP_DIR}" -name ".DS_Store" -delete 2>/dev/null || true
 
