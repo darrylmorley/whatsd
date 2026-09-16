@@ -58,7 +58,7 @@ final class CardStore: ObservableObject {
         }
     }
 
-    deinit {
+    isolated deinit {
         timer?.invalidate()
         watcher?.stop()
     }

@@ -19,6 +19,21 @@ if [[ -f ".env" ]]; then
     set -a; source .env; set +a
 fi
 
+# If DEVELOPER_DIR is not set and xcode-select points to CommandLineTools (which may lack full SPM runtime dylibs),
+# fall back to an installed Xcode developer directory if available.
+if [[ -z "${DEVELOPER_DIR:-}" ]]; then
+    CURRENT_DEV_DIR="$(xcode-select -p 2>/dev/null || true)"
+    if [[ "$CURRENT_DEV_DIR" == "/Library/Developer/CommandLineTools"* || ! -d "$CURRENT_DEV_DIR" ]]; then
+        for candidate in /Applications/Xcode.app/Contents/Developer /Applications/Xcode-beta.app/Contents/Developer /Applications/Xcode*.app/Contents/Developer; do
+            if [[ -d "$candidate" ]]; then
+                export DEVELOPER_DIR="$candidate"
+                echo "==> Using Xcode developer directory: ${DEVELOPER_DIR}"
+                break
+            fi
+        done
+    fi
+fi
+
 APP_NAME="WhatSD"
 BUNDLE_ID="uk.whatsd.whatsd"
 VERSION="0.1.0"
@@ -32,17 +47,21 @@ DEVELOPER_ID="${DEVELOPER_ID:-}"
 
 DIST_DIR="dist"
 APP_DIR="${DIST_DIR}/${APP_NAME}.app"
-CONTENTS_DIR="${APP_DIR}/Contents"
-MACOS_DIR="${CONTENTS_DIR}/MacOS"
-HELPERS_DIR="${CONTENTS_DIR}/Helpers"
-RESOURCES_DIR="${CONTENTS_DIR}/Resources"
+
+BUILD_STAGE="$(mktemp -d -t whatsd-build.XXXXXX)"
+trap 'rm -rf "${BUILD_STAGE}"' EXIT
+
+STAGE_APP_DIR="${BUILD_STAGE}/${APP_NAME}.app"
+STAGE_CONTENTS_DIR="${STAGE_APP_DIR}/Contents"
+STAGE_MACOS_DIR="${STAGE_CONTENTS_DIR}/MacOS"
+STAGE_HELPERS_DIR="${STAGE_CONTENTS_DIR}/Helpers"
+STAGE_RESOURCES_DIR="${STAGE_CONTENTS_DIR}/Resources"
 
 echo "==> Running tests"
 swift test
 
-echo "==> Cleaning previous build"
-rm -rf "${DIST_DIR}"
-mkdir -p "${MACOS_DIR}" "${HELPERS_DIR}" "${RESOURCES_DIR}"
+echo "==> Preparing build staging"
+mkdir -p "${STAGE_MACOS_DIR}" "${STAGE_HELPERS_DIR}" "${STAGE_RESOURCES_DIR}"
 
 echo "==> Building universal release binaries (arm64 + x86_64)"
 swift build -c release --product "${GUI_PRODUCT}" --arch arm64 --arch x86_64
@@ -54,8 +73,8 @@ BIN_PATH=$(swift build -c release --product "${GUI_PRODUCT}" --arch arm64 --arch
 # as Contents/Helpers/whatsd, NOT MacOS/, because macOS filesystems are
 # case-insensitive: putting "whatsd" next to "WhatSD" would collide. WhatCable
 # shipped v0.5.0 broken for exactly this reason.
-cp "${BIN_PATH}/${GUI_PRODUCT}" "${MACOS_DIR}/${APP_NAME}"
-cp "${BIN_PATH}/${CLI_PRODUCT}" "${HELPERS_DIR}/${CLI_BIN_NAME}"
+cp "${BIN_PATH}/${GUI_PRODUCT}" "${STAGE_MACOS_DIR}/${APP_NAME}"
+cp "${BIN_PATH}/${CLI_PRODUCT}" "${STAGE_HELPERS_DIR}/${CLI_BIN_NAME}"
 
 echo "==> Verifying universal binaries"
 assert_universal() {
@@ -70,12 +89,12 @@ assert_universal() {
         fi
     done
 }
-assert_universal "app" "${MACOS_DIR}/${APP_NAME}"
-assert_universal "cli" "${HELPERS_DIR}/${CLI_BIN_NAME}"
+assert_universal "app" "${STAGE_MACOS_DIR}/${APP_NAME}"
+assert_universal "cli" "${STAGE_HELPERS_DIR}/${CLI_BIN_NAME}"
 
 echo "==> Writing Info.plist"
 # LSUIElement=true: menu-bar accessory, no Dock icon. Matches the family.
-cat > "${CONTENTS_DIR}/Info.plist" <<PLIST
+cat > "${STAGE_CONTENTS_DIR}/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -98,6 +117,10 @@ cat > "${CONTENTS_DIR}/Info.plist" <<PLIST
     <string>${VERSION}</string>
     <key>CFBundleVersion</key>
     <string>${BUILD_NUMBER}</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIconName</key>
+    <string>AppIcon</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key>
@@ -112,29 +135,36 @@ cat > "${CONTENTS_DIR}/Info.plist" <<PLIST
 </plist>
 PLIST
 
-printf "APPL????" > "${CONTENTS_DIR}/PkgInfo"
+if [[ -f "icon.icns" ]]; then
+    echo "==> Installing AppIcon.icns"
+    cp -X "icon.icns" "${STAGE_RESOURCES_DIR}/AppIcon.icns"
+fi
+
+printf "APPL????" > "${STAGE_CONTENTS_DIR}/PkgInfo"
 
 # Strip macOS metadata sidecars before signing so they don't get sealed into
 # (or invalidate) the signature. See WhatCable's smoke-test.sh for the full war story.
 echo "==> Stripping macOS metadata sidecars (._* and .DS_Store)"
-find "${APP_DIR}" -name "._*" -delete 2>/dev/null || true
-find "${APP_DIR}" -name ".DS_Store" -delete 2>/dev/null || true
+dot_clean -m "${STAGE_APP_DIR}" 2>/dev/null || true
+xattr -cr "${STAGE_APP_DIR}" 2>/dev/null || true
+find "${STAGE_APP_DIR}" -name "._*" -delete 2>/dev/null || true
+find "${STAGE_APP_DIR}" -name ".DS_Store" -delete 2>/dev/null || true
 
 if [[ -n "${DEVELOPER_ID}" ]]; then
     echo "==> Signing with Developer ID + hardened runtime"
-    codesign --force --options runtime --timestamp --sign "${DEVELOPER_ID}" "${HELPERS_DIR}/${CLI_BIN_NAME}"
-    codesign --force --options runtime --timestamp --sign "${DEVELOPER_ID}" "${APP_DIR}"
+    codesign --force --options runtime --timestamp --sign "${DEVELOPER_ID}" "${STAGE_HELPERS_DIR}/${CLI_BIN_NAME}"
+    codesign --force --options runtime --timestamp --sign "${DEVELOPER_ID}" "${STAGE_APP_DIR}"
 else
     echo "==> Ad-hoc signing (no DEVELOPER_ID set)"
-    codesign --force --sign - "${HELPERS_DIR}/${CLI_BIN_NAME}"
-    codesign --force --sign - "${APP_DIR}"
+    codesign --force --sign - "${STAGE_HELPERS_DIR}/${CLI_BIN_NAME}"
+    codesign --force --sign - "${STAGE_APP_DIR}"
 fi
 
 echo "==> Verifying signature"
-codesign --verify --deep --strict --verbose=2 "${APP_DIR}" 2>&1 | sed 's/^/    /'
+codesign --verify --deep --strict --verbose=2 "${STAGE_APP_DIR}" 2>&1 | sed 's/^/    /'
 
 echo "==> Smoke-testing GUI binary (must stay alive, not exit immediately)"
-"${MACOS_DIR}/${APP_NAME}" >/dev/null 2>&1 &
+"${STAGE_MACOS_DIR}/${APP_NAME}" >/dev/null 2>&1 &
 SMOKE_PID=$!
 sleep 2
 if kill -0 "${SMOKE_PID}" 2>/dev/null; then
@@ -151,24 +181,55 @@ if kill -0 "${SMOKE_PID}" 2>/dev/null; then
     fi
     wait "${SMOKE_PID}" 2>/dev/null || true
 else
-    echo "    ERROR: ${MACOS_DIR}/${APP_NAME} exited within 2s. The menu-bar binary" >&2
+    echo "    ERROR: ${STAGE_MACOS_DIR}/${APP_NAME} exited within 2s. The menu-bar binary" >&2
     echo "    should stay running. Check for a case-insensitive FS collision or a" >&2
     echo "    crash on launch." >&2
     exit 1
 fi
 
 echo "==> Smoke-testing CLI binary (must exit 0)"
-if ! "${HELPERS_DIR}/${CLI_BIN_NAME}" >/dev/null 2>&1; then
+if ! "${STAGE_HELPERS_DIR}/${CLI_BIN_NAME}" >/dev/null 2>&1; then
     echo "    ERROR: CLI exited non-zero on a plain run." >&2
     exit 1
 fi
 echo "    CLI runs cleanly"
 
+echo "==> Creating DMG"
+DMG_STAGE="${BUILD_STAGE}/dmg-stage"
+mkdir -p "${DMG_STAGE}"
+cp -RX "${STAGE_APP_DIR}" "${DMG_STAGE}/"
+ln -s /Applications "${DMG_STAGE}/Applications"
+
+if [[ -f "icon.icns" ]]; then
+    cp -X "icon.icns" "${DMG_STAGE}/.VolumeIcon.icns"
+    if command -v SetFile >/dev/null 2>&1; then
+        SetFile -a C "${DMG_STAGE}" 2>/dev/null || true
+    fi
+fi
+
+dot_clean -m "${DMG_STAGE}" 2>/dev/null || true
+xattr -cr "${DMG_STAGE}" 2>/dev/null || true
+
+hdiutil create -volname "${APP_NAME}" -srcfolder "${DMG_STAGE}" -ov -format UDZO "${BUILD_STAGE}/${APP_NAME}.dmg"
+
+if [[ -n "${DEVELOPER_ID}" ]]; then
+    echo "==> Signing DMG"
+    codesign --force --sign "${DEVELOPER_ID}" "${BUILD_STAGE}/${APP_NAME}.dmg"
+fi
+
 echo "==> Creating zip"
-( cd "${DIST_DIR}" && ditto --norsrc -c -k --keepParent "${APP_NAME}.app" "${APP_NAME}.zip" )
+( cd "${BUILD_STAGE}" && ditto --norsrc -c -k --keepParent "${APP_NAME}.app" "${APP_NAME}.zip" )
+
+echo "==> Publishing to ${DIST_DIR}"
+rm -rf "${DIST_DIR}"
+mkdir -p "${DIST_DIR}"
+cp -RX "${STAGE_APP_DIR}" "${APP_DIR}"
+cp "${BUILD_STAGE}/${APP_NAME}.dmg" "${DIST_DIR}/${APP_NAME}.dmg"
+cp "${BUILD_STAGE}/${APP_NAME}.zip" "${DIST_DIR}/${APP_NAME}.zip"
 
 echo
 echo "Done."
 echo "  App:     ${APP_DIR}"
-echo "  CLI:     ${HELPERS_DIR}/${CLI_BIN_NAME} (inside the bundle)"
+echo "  CLI:     ${APP_DIR}/Contents/Helpers/${CLI_BIN_NAME} (inside the bundle)"
+echo "  DMG:     ${DIST_DIR}/${APP_NAME}.dmg"
 echo "  App zip: ${DIST_DIR}/${APP_NAME}.zip"

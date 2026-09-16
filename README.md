@@ -44,7 +44,7 @@ so rather than guessing.
 ```
 swift build
 swift test
-scripts/smoke-test.sh   # build + bundle WhatSD.app + smoke-test
+scripts/smoke-test.command   # build + bundle WhatSD.app, DMG, zip + smoke-test
 ```
 
 ## Licence
