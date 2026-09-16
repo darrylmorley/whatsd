@@ -6,7 +6,7 @@ import WhatSDCore
 /// Numbers/bools mirror how IORegistryEntryCreateCFProperties bridges them.
 enum SlotFixtures {
     /// The #EStora card: suspect (unknown MID 0x22, patterned serial, OID "#E").
-    static let eStora: [String: Any] = [
+    nonisolated(unsafe) static let eStora: [String: Any] = [
         "Card Present": true,
         "Bus Voltage": 3300,
         "Base Frequency": 50,
@@ -30,7 +30,7 @@ enum SlotFixtures {
     ]
 
     /// A genuine Toshiba/Kioxia 16GB SDHC card.
-    static let toshiba: [String: Any] = [
+    nonisolated(unsafe) static let toshiba: [String: Any] = [
         "Card Present": true,
         "Bus Voltage": 3300,
         "Base Frequency": 50,
