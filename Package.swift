@@ -6,7 +6,7 @@ import PackageDescription
 // app, and a thin CLI executable.
 let package = Package(
     name: "WhatSD",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v14)],
     products: [
         .library(name: "WhatSDCore", targets: ["WhatSDCore"]),
         .library(name: "WhatSDDarwinBackend", targets: ["WhatSDDarwinBackend"]),
@@ -34,11 +34,11 @@ let package = Package(
             name: "WhatSDApp",
             dependencies: ["WhatSDCore", "WhatSDDarwinBackend", "WhatSDAppKit", "WhatSDPro"],
             linkerSettings: [
-                // SwiftPM's default build records the deployment target (13.0)
+                // SwiftPM's default build records the deployment target (14.0)
                 // as the binary's SDK version, so macOS runs the app in its
                 // pre-26 look. Record the SDK it is built with instead.
                 .unsafeFlags(["-Xlinker", "-platform_version", "-Xlinker", "macos",
-                              "-Xlinker", "13.0", "-Xlinker", "27.2"]),
+                              "-Xlinker", "14.0", "-Xlinker", "27.2"]),
             ]
         ),
         .testTarget(name: "WhatSDCoreTests", dependencies: ["WhatSDCore"]),

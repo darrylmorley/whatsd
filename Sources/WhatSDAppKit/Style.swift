@@ -787,7 +787,7 @@ public struct WSIconGroup<Content: View>: View {
 }
 
 public extension View {
-    /// Pointing-hand cursor on hover, for clickable views SwiftUI doesn't mark (macOS 13).
+    /// Pointing-hand cursor on hover, for clickable views SwiftUI doesn't mark (pointerStyle needs macOS 15; the minimum is 14).
     func wsPointingHand() -> some View {
         modifier(WSPointingHand())
     }

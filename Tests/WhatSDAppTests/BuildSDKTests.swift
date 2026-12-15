@@ -14,6 +14,21 @@ final class BuildSDKTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(Int(recorded.split(separator: ".")[0]) ?? 0, 26, "app binary records sdk \(recorded)")
     }
 
+    /// The binary's minimum macOS must match the Info.plist minimum that
+    /// smoke-test.sh writes (MIN_OS), or users on the lower version get a
+    /// binary that runs but an app that won't open.
+    func testBinaryMinimumMatchesTheInfoPlistMinimum() throws {
+        let products = Bundle(for: Self.self).bundleURL.deletingLastPathComponent()
+        let out = try Self.run("/usr/bin/otool", ["-l", products.appendingPathComponent("WhatSDApp").path])
+        let minos = try XCTUnwrap(Self.recordedField("minos", in: out), "no minos line")
+        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../scripts/smoke-test.sh").standardizedFileURL
+        let text = try String(contentsOf: script, encoding: .utf8)
+        let line = try XCTUnwrap(text.split(separator: "\n").first { $0.hasPrefix("MIN_OS=") }, "no MIN_OS in smoke-test.sh")
+        let minOS = line.dropFirst("MIN_OS=".count).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        XCTAssertEqual(minos, minOS, "binary minos vs smoke-test.sh MIN_OS")
+    }
+
     static func run(_ tool: String, _ args: [String]) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
@@ -32,12 +47,14 @@ final class BuildSDKTests: XCTestCase {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// The version on the first "sdk N.N" line after LC_BUILD_VERSION.
-    static func recordedSDK(in otoolOutput: String) -> String? {
+    static func recordedSDK(in otoolOutput: String) -> String? { recordedField("sdk", in: otoolOutput) }
+
+    /// The value on the first "<field> N.N" line after LC_BUILD_VERSION.
+    static func recordedField(_ field: String, in otoolOutput: String) -> String? {
         guard let start = otoolOutput.range(of: "LC_BUILD_VERSION") else { return nil }
         for line in otoolOutput[start.upperBound...].split(separator: "\n").prefix(8) {
             let parts = line.split(separator: " ")
-            if parts.first == "sdk", parts.count > 1 { return String(parts[1]) }
+            if parts.first.map(String.init) == field, parts.count > 1 { return String(parts[1]) }
         }
         return nil
     }

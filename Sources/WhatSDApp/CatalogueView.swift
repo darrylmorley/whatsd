@@ -127,7 +127,7 @@ struct CatalogueView: View {
         .foregroundStyle(Palette.text)
         .wsWindowBackground()
         // Don't leave a model selected that the search has hidden.
-        .onChange(of: query) { _ in
+        .onChange(of: query) {
             if let selected = selection, !results.contains(where: { $0.fingerprint == selected }) {
                 selection = nil
             }
