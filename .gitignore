@@ -4,3 +4,6 @@
 *.xcodeproj
 xcuserdata/
 dist/
+.env
+TODO.md
+BLOCKERS.md

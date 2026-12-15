@@ -29,9 +29,11 @@ enum SlotFixtures {
         ],
     ]
 
-    /// A genuine Toshiba/Kioxia 16GB SDHC card.
+    /// A genuine Toshiba/Kioxia 16GB SDHC card (SA16G), from ioreg on 11 Dec 2026.
     static let toshiba: [String: Any] = [
         "Card Present": true,
+        "Speed Mode": "UHS: SDR50",
+        "Calculated Clock Frequency (MHz)": 100,
         "Bus Voltage": 3300,
         "Base Frequency": 50,
         "Bus Width": 4,
@@ -78,7 +80,23 @@ final class SlotMappingTests: XCTestCase {
         XCTAssertEqual(card.link?.busVoltageMV, 3300)
         XCTAssertEqual(card.link?.cardSupportsUHSII, false)
         XCTAssertEqual(card.link?.hostSupportsUHSII, true)
-        XCTAssertEqual(card.link?.isUHSActive, false)
+        // The eStora dump predates the Speed Mode key: no mode, no UHS claim.
+        XCTAssertNil(card.link?.isUHSActive)
+        XCTAssertEqual(card.link?.summary, "50 MHz, 4-bit")
+    }
+
+    // Criterion 1: the SA16G in the built-in slot.
+    func testSA16GLinkReadsSDR50() {
+        let card = mapSlotProperties(SlotFixtures.toshiba)!
+        XCTAssertEqual(card.link?.summary, "UHS-I SDR50, 100 MHz, 4-bit")
+        XCTAssertEqual(card.link?.isUHSActive, true)
+        XCTAssertEqual(card.link?.busMode?.topSpeedMBps, 50)
+    }
+
+    func testCardSpeedCapabilitiesRead() {
+        var props = SlotFixtures.toshiba
+        props["Card Speed Capabilities"] = 7
+        XCTAssertEqual(mapSlotProperties(props)?.link?.cardSpeedCapabilities, 7)
     }
 
     func testToshibaMapping() {

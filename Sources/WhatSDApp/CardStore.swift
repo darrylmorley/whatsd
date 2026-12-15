@@ -23,6 +23,12 @@ final class CardStore: ObservableObject {
         start()
     }
 
+    /// For rendered previews in tests only: fixed cards, no watching or
+    /// polling. The app never calls this.
+    init(previewCards: [SDCard]) {
+        cards = previewCards
+    }
+
     func start() {
         timer?.invalidate()   // never schedule a second poller
 

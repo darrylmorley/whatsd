@@ -87,7 +87,7 @@ public struct IOKitSDCardProvider: SDCardSnapshotProvider {
 /// Map an `AppleSDXCSlot` property dictionary to an `SDCard`. Returns nil when
 /// no card is present. Kept free of IOKit calls so it can be tested with
 /// fixtures captured from real hardware.
-func mapSlotProperties(_ props: [String: Any]) -> SDCard? {
+public func mapSlotProperties(_ props: [String: Any]) -> SDCard? {
     guard boolValue(props["Card Present"]) == true else { return nil }
 
     let characteristics = props["Card Characteristics"] as? [String: Any] ?? [:]
@@ -102,7 +102,11 @@ func mapSlotProperties(_ props: [String: Any]) -> SDCard? {
         busWidth: intValue(props["Bus Width"]),
         highestSpeedMode: intValue(props["Highest Speed Mode"]),
         hostSupportsUHSII: boolValue(props["Host Supports UHS-II"]),
-        cardSupportsUHSII: boolValue(characteristics["UHS-II Supported"])
+        cardSupportsUHSII: boolValue(characteristics["UHS-II Supported"]),
+        speedMode: stringValue(props["Speed Mode"]),
+        clockMHz: intValue(props["Calculated Clock Frequency (MHz)"]),
+        cardSpeedCapabilities: intValue(props["Card Speed Capabilities"])
+            ?? intValue(characteristics["Card Speed Capabilities"])
     )
 
     return SDCard(

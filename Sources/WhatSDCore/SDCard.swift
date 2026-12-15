@@ -57,12 +57,19 @@ public struct SDCardVolume: Sendable, Equatable, Codable {
         self.mountPoint = mountPoint
         self.writable = writable
     }
+
+    /// The share of the volume in use, 0...1, or nil when the size or free
+    /// space is unknown (or the size is zero).
+    public var usedFraction: Double? {
+        guard let size = sizeInBytes, let free = freeSpaceInBytes, size > 0 else { return nil }
+        return min(max(Double(size - free) / Double(size), 0), 1)
+    }
 }
 
-/// The negotiated electrical link between the reader and the card. Read
-/// directly from IOKit (not benchmarked). The voltage is the key tell: UHS-I
-/// requires 1.8V signaling, so a 3.3V link means the card is running plain
-/// High Speed mode regardless of any printed UHS badge.
+/// The negotiated link between the built-in reader and the card, read
+/// directly from IOKit (not benchmarked). The bus mode comes from Apple's
+/// "Speed Mode" string. "Bus Voltage" is the card's 3.3 V supply, not its
+/// signalling level, so it is stored but decides nothing.
 public struct SDCardLink: Sendable, Equatable, Codable {
     public var busVoltageMV: Int?
     public var baseFrequencyMHz: Int?
@@ -70,6 +77,9 @@ public struct SDCardLink: Sendable, Equatable, Codable {
     public var highestSpeedMode: Int?
     public var hostSupportsUHSII: Bool?
     public var cardSupportsUHSII: Bool?
+    public var speedMode: String?
+    public var clockMHz: Int?
+    public var cardSpeedCapabilities: Int?
 
     public init(
         busVoltageMV: Int? = nil,
@@ -77,7 +87,10 @@ public struct SDCardLink: Sendable, Equatable, Codable {
         busWidth: Int? = nil,
         highestSpeedMode: Int? = nil,
         hostSupportsUHSII: Bool? = nil,
-        cardSupportsUHSII: Bool? = nil
+        cardSupportsUHSII: Bool? = nil,
+        speedMode: String? = nil,
+        clockMHz: Int? = nil,
+        cardSpeedCapabilities: Int? = nil
     ) {
         self.busVoltageMV = busVoltageMV
         self.baseFrequencyMHz = baseFrequencyMHz
@@ -85,26 +98,33 @@ public struct SDCardLink: Sendable, Equatable, Codable {
         self.highestSpeedMode = highestSpeedMode
         self.hostSupportsUHSII = hostSupportsUHSII
         self.cardSupportsUHSII = cardSupportsUHSII
+        self.speedMode = speedMode
+        self.clockMHz = clockMHz
+        self.cardSpeedCapabilities = cardSpeedCapabilities
     }
 
-    /// True when the link negotiated UHS-I signaling (1.8V). Uses a tolerance
-    /// band around 1800 mV rather than `<= 1800`, so a spurious low reading is
-    /// not mistaken for UHS (the only real SD signaling levels are 3.3V and 1.8V).
-    public var isUHSActive: Bool? {
-        busVoltageMV.map { (1700 ... 1950).contains($0) }
+    public var busMode: BusMode? { BusMode(apple: speedMode) }
+
+    /// Calculated Clock Frequency (MHz), or Base Frequency when that's missing.
+    public var displayClockMHz: Int? { clockMHz ?? baseFrequencyMHz }
+
+    /// Link summaries saved before the bus-mode change ("… at 3.3 V, not UHS").
+    public static func isLegacySummary(_ text: String) -> Bool {
+        text.range(of: #" at [0-9.]+ V"#, options: .regularExpression) != nil
     }
 
-    /// A plain-English summary of the negotiated ceiling, e.g.
-    /// "High Speed (3.3V, 50 MHz, 4-bit), not UHS".
+    /// True when Apple's mode is a UHS one, false for High Speed and Default
+    /// Speed, nil when the mode is missing or unrecognised.
+    public var isUHSActive: Bool? { busMode?.isUHS }
+
+    /// The Link row, e.g. "UHS-I SDR50, 100 MHz, 4-bit". Without a mode it
+    /// shows whichever of clock and width are known; nil when none are.
     public var summary: String? {
-        guard let voltage = busVoltageMV else { return nil }
         var parts: [String] = []
-        if let freq = baseFrequencyMHz { parts.append("\(freq) MHz") }
+        if let mode = busMode { parts.append(mode.displayName) }
+        if let clock = displayClockMHz { parts.append("\(clock) MHz") }
         if let width = busWidth { parts.append("\(width)-bit") }
-        let mode = isUHSActive == true ? "UHS-I" : "High Speed"
-        let detail = parts.isEmpty ? "" : " (\(parts.joined(separator: ", ")))"
-        let uhs = isUHSActive == true ? "" : ", not UHS"
-        return "\(mode)\(detail) at \(Double(voltage) / 1000) V\(uhs)"
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }
 

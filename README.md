@@ -44,7 +44,8 @@ so rather than guessing.
 ```
 swift build
 swift test
-scripts/smoke-test.sh   # build + bundle WhatSD.app + smoke-test
+scripts/smoke-test.sh              # build + bundle WhatSD.app + smoke-test (no upload)
+scripts/smoke-test.sh --notarise   # also notarise with Apple (release.sh does this)
 ```
 
 ## Licence

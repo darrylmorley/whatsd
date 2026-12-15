@@ -11,7 +11,7 @@ struct MountedVolume {
 
 /// Reduce a partition device name to its whole-disk name: "disk12s1" -> "disk12".
 /// Accepts an optional "/dev/" prefix. Pure; unit-tested.
-func wholeDiskName(forBSDDevice device: String) -> String {
+public func wholeDiskName(forBSDDevice device: String) -> String {
     var name = device
     if name.hasPrefix("/dev/") { name = String(name.dropFirst(5)) }
     guard name.hasPrefix("disk") else { return name }

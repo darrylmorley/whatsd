@@ -1,0 +1,44 @@
+name: Card report
+description: Share an SD card model's identity and test results for the WhatSD card catalogue.
+title: "[Card Report] "
+labels: ["card-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a card. Reviewed reports are added to the WhatSD
+        card catalogue, which shows what other people measured for each model.
+
+        WhatSD does not collect or send any data on its own. You are submitting
+        this voluntarily, and you can edit anything below before submitting.
+        The report never includes your card's serial number.
+  - type: textarea
+    id: report
+    attributes:
+      label: Card report
+      description: |
+        Pre-filled by WhatSD. Please leave the table as it is so it can be read
+        automatically. Add your notes in the fields below.
+    validations:
+      required: true
+  - type: textarea
+    id: card
+    attributes:
+      label: Brand and model as printed on the card
+      placeholder: e.g. SanDisk Extreme 64 GB, U3 V30 A2
+    validations:
+      required: true
+  - type: textarea
+    id: bought
+    attributes:
+      label: Where did you buy it?
+      placeholder: Shop or marketplace, and roughly when.
+    validations:
+      required: false
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: How does it behave?
+      description: Anything you noticed, such as files going missing or speeds far below the label.
+    validations:
+      required: false

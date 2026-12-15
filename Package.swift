@@ -30,8 +30,20 @@ let package = Package(
             dependencies: ["WhatSDCore", "WhatSDDarwinBackend", "WhatSDAppKit"]
         ),
         .executableTarget(name: "whatsd-cli", dependencies: ["WhatSDCore", "WhatSDDarwinBackend"]),
-        .executableTarget(name: "WhatSDApp", dependencies: ["WhatSDCore", "WhatSDDarwinBackend", "WhatSDAppKit", "WhatSDPro"]),
+        .executableTarget(
+            name: "WhatSDApp",
+            dependencies: ["WhatSDCore", "WhatSDDarwinBackend", "WhatSDAppKit", "WhatSDPro"],
+            linkerSettings: [
+                // SwiftPM's default build records the deployment target (13.0)
+                // as the binary's SDK version, so macOS runs the app in its
+                // pre-26 look. Record the SDK it is built with instead.
+                .unsafeFlags(["-Xlinker", "-platform_version", "-Xlinker", "macos",
+                              "-Xlinker", "13.0", "-Xlinker", "27.2"]),
+            ]
+        ),
         .testTarget(name: "WhatSDCoreTests", dependencies: ["WhatSDCore"]),
         .testTarget(name: "WhatSDDarwinBackendTests", dependencies: ["WhatSDDarwinBackend", "WhatSDCore"]),
+        .testTarget(name: "WhatSDAppTests",
+                    dependencies: ["WhatSDApp", "WhatSDAppKit", "WhatSDCore", "WhatSDDarwinBackend"]),
     ]
 )

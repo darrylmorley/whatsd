@@ -46,6 +46,10 @@ func printCard(_ card: SDCard) {
             line("Bottleneck", "card is not UHS-II; the reader supports it")
         }
     }
+    if let bus = BusSectionRows.make(for: card) {
+        print("\nBus")
+        for row in bus.rows { line("  \(row.label)", row.value, width: 19) }
+    }
     if let reader = card.reader {
         line("Reader", reader.name)
         line("Reader link", reader.linkSpeed)
@@ -64,11 +68,19 @@ func printCard(_ card: SDCard) {
     for reason in assessment.reasons {
         print("  - \(reason)")
     }
+
+    let guidance = usageGuidance(for: card)
+    if !guidance.isEmpty {
+        print("\nGood for")
+        for line in guidance {
+            print("  - \(line.text)")
+        }
+    }
     print("")
 }
 
-func line(_ label: String, _ value: String?) {
+func line(_ label: String, _ value: String?, width: Int = 14) {
     guard let value, !value.isEmpty else { return }
-    let padded = label.padding(toLength: 14, withPad: " ", startingAt: 0)
+    let padded = label.padding(toLength: max(width, label.count), withPad: " ", startingAt: 0)
     print("\(padded) \(value)")
 }
