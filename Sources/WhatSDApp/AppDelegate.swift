@@ -11,6 +11,9 @@ import WhatSDPro
 @MainActor
 final class UIState: ObservableObject {
     @Published var showingSettings = false
+    /// Visible height of the screen the menu-bar icon is on, set each time
+    /// the popover opens (the popover caps its height to it).
+    @Published var screenHeight: CGFloat?
 }
 
 /// Menu-bar architecture mirroring WhatPort: an NSStatusItem whose single action
@@ -261,6 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             popover.performClose(nil)
         } else {
             store.refresh()
+            uiState.screenHeight = button.window?.screen?.visibleFrame.height ?? uiState.screenHeight
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate(ignoringOtherApps: true)
         }
@@ -269,6 +273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     private func showPopover() {
         guard let popover, let button = statusItem?.button else { return }
         if !popover.isShown {
+            uiState.screenHeight = button.window?.screen?.visibleFrame.height ?? uiState.screenHeight
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
         NSApp.activate(ignoringOtherApps: true)

@@ -9,6 +9,11 @@ import WhatSDAppKit
 struct ContentView: View {
     /// The popover width shared by the WhatX family.
     static let width: CGFloat = 360
+    /// Gap kept between the popover and the bottom of the screen's visible
+    /// area (visibleFrame already excludes the menu bar and Dock).
+    static let screenMargin: CGFloat = 40
+    static func maxHeight(screenHeight: CGFloat) -> CGFloat { screenHeight - screenMargin }
+
 
     @ObservedObject var store: CardStore
     @ObservedObject var uiState: UIState
@@ -17,16 +22,43 @@ struct ContentView: View {
     @AppStorage(UpdateChecker.notifyKey) private var notifyOnUpdates = true
     @ObservedObject private var launchAtLogin = LaunchAtLogin.shared
 
+    /// The middle (cards or Settings) sizes to its content, like the popover
+    /// always has. When header + middle + footer would pass the screen cap,
+    /// ViewThatFits switches to a scrolling middle of the remaining height.
+    /// (A bare ScrollView would collapse to ~0 height in a popover.)
+    /// (ViewThatFits builds the middle twice; nothing in it keeps state that
+    /// matters if the switch recreates it: a redraw counter, an onAppear refresh.)
+    ///
+    /// Header and footer height at the default Text Size, scaled with it
+    /// (measured 115 pt at 100%, 129 pt at 150%).
+    static let chromeAllowance: CGFloat = 120
+
+    static func middleCap(screenHeight: CGFloat, textScale: CGFloat) -> CGFloat {
+        max(80, maxHeight(screenHeight: screenHeight) - chromeAllowance * max(1, textScale))
+    }
+
+    private var middleCap: CGFloat {
+        Self.middleCap(screenHeight: uiState.screenHeight ?? NSScreen.main?.visibleFrame.height ?? 800,
+                       textScale: CGFloat(fontScale.fontSize))
+    }
+
+    @ViewBuilder private var middle: some View {
+        if uiState.showingSettings {
+            settingsView
+        } else {
+            cardList
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
-            // No ScrollView: the NSPopover sizes to this content; a greedy
-            // ScrollView would collapse to ~0 height.
-            if uiState.showingSettings {
-                settingsView
-            } else {
-                cardList
+            ViewThatFits(in: .vertical) {
+                middle
+                ScrollView(.vertical) { middle }
+                    .frame(height: middleCap)
             }
+            .frame(maxHeight: middleCap)
             footer
         }
         .frame(width: Self.width)
