@@ -48,6 +48,34 @@ final class PopoverHeightTests: XCTestCase {
         XCTAssertLessThanOrEqual(h, ContentView.maxHeight(screenHeight: 450) + 1)
     }
 
+    /// The popover window lays the content out at its own height, not only at
+    /// the content's fitting size. The middle must not grow to fill that
+    /// height: it did (the maxHeight frame took the offered space), which
+    /// pushed the header and footer out of the popover in v0.1.0.
+    private func height(cards: Int, screen: CGFloat, proposedHeight: CGFloat) -> CGFloat {
+        let ui = UIState()
+        ui.screenHeight = screen
+        let view = RootView(store: CardStore(previewCards: (0..<cards).map(card)), uiState: ui)
+        return NSHostingController(rootView: view)
+            .sizeThatFits(in: CGSize(width: ContentView.width, height: proposedHeight)).height
+    }
+
+    func testOfferedHeightDoesNotStretchTheContent() {
+        for cards in [0, 1] {
+            let natural = height(cards: cards, screen: 900)
+            for offered: CGFloat in [300, 900, 5000] {
+                XCTAssertEqual(height(cards: cards, screen: 900, proposedHeight: offered), natural, accuracy: 1,
+                               "\(cards) card(s), offered \(offered)")
+            }
+        }
+    }
+
+    func testManyCardsStillCapWhenOfferedMoreHeight() {
+        let h = height(cards: 8, screen: 700, proposedHeight: 5000)
+        XCTAssertLessThanOrEqual(h, ContentView.maxHeight(screenHeight: 700) + 1)
+        XCTAssertGreaterThan(h, 300)
+    }
+
     func testOneCardStillSizesToItsContent() {
         let one = height(cards: 1, screen: 2000)
         let two = height(cards: 2, screen: 2000)

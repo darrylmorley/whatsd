@@ -53,12 +53,13 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ViewThatFits(in: .vertical) {
-                middle
-                ScrollView(.vertical) { middle }
-                    .frame(height: middleCap)
+            CappedProposal(cap: middleCap) {
+                ViewThatFits(in: .vertical) {
+                    middle
+                    ScrollView(.vertical) { middle }
+                        .frame(height: middleCap)
+                }
             }
-            .frame(maxHeight: middleCap)
             footer
         }
         .frame(width: Self.width)
@@ -249,6 +250,23 @@ struct ContentView: View {
         .wsCard(padding: 4)
         .padding(.horizontal, 12)
         .padding(.bottom, 12)
+    }
+}
+
+/// Offers its child exactly `cap` of height, whatever the parent offers, and
+/// takes the child's answer as its size. ViewThatFits then chooses between the
+/// content and its scrolling copy against the cap alone. A `.frame(maxHeight:)`
+/// here instead grew to fill whatever height the popover window offered, which
+/// centred the cards and pushed the header and footer out of view (v0.1.0).
+struct CappedProposal: Layout {
+    var cap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: cap)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: cap))
     }
 }
 
