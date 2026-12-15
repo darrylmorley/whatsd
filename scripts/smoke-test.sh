@@ -43,7 +43,7 @@ fi
 APP_NAME="WhatSD"
 BUNDLE_ID="uk.whatsd.whatsd"
 VERSION="0.1.0"
-BUILD_NUMBER="1"
+BUILD_NUMBER="2"
 MIN_OS="14.0"
 GUI_PRODUCT="WhatSDApp"     # SPM product name for the menu-bar app
 CLI_PRODUCT="whatsd"        # SPM product + binary name for the CLI
